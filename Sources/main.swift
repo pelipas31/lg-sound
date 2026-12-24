@@ -77,7 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var maximum = 100
     var beforeMute = 50
     var generation = 0
-    var pending: DispatchWorkItem?
+    var writes = VolumeWrites()
+    var volumeSteps = 0
     var brightness: Int?
     var brightnessMaximum = 100
     var brightnessGeneration = 0
@@ -110,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             "monitor": uuid ?? "Нет связи", "volume": volume,
             "brightness": brightness ?? -1, "brightnessMaximum": brightnessMaximum,
             "brightnessError": brightnessError,
-            "lastMediaEvent": lastMediaEvent,
+            "lastMediaEvent": lastMediaEvent, "volumeSteps": volumeSteps,
             "menuIconVisible": item?.isVisible ?? false,
             "menuIconFrame": item?.button?.window.map { NSStringFromRect($0.frame) } ?? ""]
         guard let data = try? JSONSerialization.data(withJSONObject: info, options: [.prettyPrinted, .sortedKeys]),
@@ -266,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func refresh() {
-        guard !busy, pending == nil, brightnessPending == nil else { return }
+        guard !busy, !writes.active, brightnessPending == nil else { return }
         busy = true
         let revision = generation
         let displayRevision = brightnessGeneration
@@ -379,31 +380,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func setVolume(_ value: Int) {
         guard let id = uuid else { return }
-        volume = min(maximum, max(0, value)); generation += 1
-        let revision = generation
+        let target = min(maximum, max(0, value))
+        guard target != volume else { return }
+        volume = target
+        generation += 1
         render()
-        pending?.cancel()
-        let desired = volume
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            // Only the newest slider position needs to reach the monitor.
-            guard revision == self.generation else { return }
-            self.pending = nil
-            self.queue.async {
-                do {
-                    _ = try DDC.run(["display", id, "set", "volume", String(desired)])
-                } catch {
-                    DispatchQueue.main.async {
-                        guard revision == self.generation else { return }
-                        self.uuid = nil; self.slider.isEnabled = false
-                        self.detail.stringValue = L("Не удалось изменить звук. Нажми «Обновить подключение».")
-                        self.item.button?.title = " !"
-                    }
+        if let desired = writes.submit(target) {
+            writeVolume(desired, display: id)
+        }
+    }
+
+    private func writeVolume(_ desired: Int, display id: String) {
+        queue.async {
+            let result = try? DDC.run(["display", id, "set", "volume", String(desired)])
+            DispatchQueue.main.async {
+                if let next = self.writes.finish() {
+                    self.writeVolume(next, display: id)
+                } else if result == nil {
+                    self.uuid = nil
+                    self.slider.isEnabled = false
+                    self.render()
+                    self.detail.stringValue = L("Не удалось изменить звук. Нажми «Обновить подключение».")
+                    self.windowDetail?.stringValue = self.detail.stringValue
+                    self.item.button?.title = " !"
+                    self.refresh()
                 }
             }
         }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.07, execute: work)
     }
 
     @objc func sliderChanged() { setVolume(Int(slider.doubleValue.rounded())) }
@@ -438,7 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         renderKeyStatus()
     }
 
-    @objc func audioOutputChanged() { checkMediaKeys(forceReconnect: true) }
+    @objc func audioOutputChanged() { checkMediaKeys() }
     @objc func handleWake() { checkMediaKeys(forceReconnect: true); refresh() }
 
     func renderKeyStatus() {
@@ -467,10 +470,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         lastMediaEvent = "key=\(key), data=\(event.data1), time=\(Date())"
         // Never call CoreAudio, DDC, or permission APIs from an event tap.
         guard mediaKeys.canControlMonitor, uuid != nil else { return false }
-        if ((event.data1 >> 8) & 0xff) == 0xA {
-            let step = max(1, Int((Double(maximum) / 16).rounded()))
-            if key == 7 { if (event.data1 & 1) == 0 { mute() } }
-            else { setVolume(volume + (key == 0 ? step : -step)) }
+        switch VolumeAction(data: event.data1) {
+        case .adjust(let delta):
+            volumeSteps += 1
+            setVolume(volume + delta)
+        case .mute: mute()
+        case nil: break
         }
         return true
     }

@@ -21,7 +21,7 @@ It started with a simple annoyance: an LG monitor connected to an M3 Mac played 
 - Menu bar volume slider and percentage.
 - Hardware brightness slider in both the menu and controls window, with read-back of the monitor’s actual setting.
 - A separate controls window: open LG Sound from Applications to access it even when the menu icon is hidden.
-- Volume up/down and mute from standard media keys, including a tested Keychron knob.
+- Each volume key press or Keychron knob step changes the monitor volume by 2 units. Mute is also supported.
 - Mute and restore the previous level from the menu.
 - Media keys control LG only while it is the default audio output; the slider always targets LG.
 - Optional launch at login and automatic connection checks after wake/disconnect.
@@ -46,14 +46,14 @@ Other LG models, HDMI, docks, Intel Macs, and nonstandard knob mappings are unve
 
 ## Install
 
-1. Download `LG-Sound-1.1.1-arm64.zip` from [Releases](https://github.com/pelipas31/lg-sound/releases/latest) and unzip it.
+1. Download `LG-Sound-1.1.2-arm64.zip` from [Releases](https://github.com/pelipas31/lg-sound/releases/latest) and unzip it.
 2. Move **LG Sound.app** into **Applications** before opening it.
 3. Release downloads from 1.1.1 are **Developer ID signed, but not notarized**. GitHub Actions artifacts and source builds without a configured certificate are ad-hoc signed. If macOS blocks it, review the source or build it yourself. If you choose to trust the downloaded build, Apple documents the app-specific **Privacy & Security → Open Anyway** flow [here](https://support.apple.com/en-gb/102445).
 4. Select **LG ULTRAGEAR+** in **System Settings → Sound → Output**.
 5. Use the speaker icon in the menu bar. Neither the volume nor the brightness slider needs Accessibility access.
 6. For keys or a knob, choose **Enable volume keys…**, then enable **LG Sound** in **Privacy & Security → Accessibility**. Restart the app if macOS requests it.
 
-Downloads include `SHA256SUMS.txt`. Compare the archive’s SHA-256 hash with `shasum -a 256 LG-Sound-1.1.1-arm64.zip`.
+Downloads include `SHA256SUMS.txt`. Compare the archive’s SHA-256 hash with `shasum -a 256 LG-Sound-1.1.2-arm64.zip`.
 
 ### Brightness is unavailable or limited
 
